@@ -71,8 +71,8 @@ the text itself.
 
 ## Code style
 
-- Elm style: a pure `update(state, action) -> (new_state, effects)` core, with all IO in separate
-  edges.
+- Pure core, IO at the edges: every event goes through one function,
+  `update(state, action) -> (new_state, effects)`.
 - Fully typed Python, clean under `ruff` and `ty`.
 - Written to be ported to Rust: the core maps onto enums and `match`; the edges would be rewritten
   with Rust libraries.
