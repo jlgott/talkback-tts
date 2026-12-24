@@ -16,6 +16,18 @@ class Settings:
     stop_key: str
 
 
+def key_label(key: str) -> str:
+    """The key as people say it: ctrl_l is Left Ctrl."""
+    match key.split("_"):
+        case [*name, "l"]:
+            words = ["left", *name]
+        case [*name, "r"]:
+            words = ["right", *name]
+        case words:
+            pass
+    return " ".join(words).title()
+
+
 def load_settings(path: Path) -> Settings:
     with path.open("rb") as file:
         data = tomllib.load(file)

@@ -36,6 +36,12 @@ Both return at once. A background process keeps the model loaded and speaks; it 
 and ends on `--quit` or after 2 idle hours. Left Ctrl stops the speech. New text replaces the text
 being spoken. Restart the background process after editing settings or code.
 
+## The icon
+
+While the background process runs, a loudspeaker sits by the clock (Windows may put it under the
+^ arrow): grey is quiet, green is speaking. It appears with the first speech. To end the process,
+right-click it and choose Quit. The next text starts it again.
+
 ## What is not said
 
 Code blocks and tables. Where no sentence introduces one, it says that there is code or a table

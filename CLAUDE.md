@@ -33,6 +33,7 @@ aloud. Nothing leaves the machine.
 - `talkback/text.py`: `spoken(markdown)`, the sentences to say. Pure.
 - `talkback/tts.py`: tiny-voca ONNX, `synthesize(voice, sentence, gender, speed)`.
 - `talkback/edges.py`: all IO of the background process, effect runner.
+- `talkback/tray.py`: the icon by the clock (`pystray`): draw it, show it, post `QuitAsked`.
 - `talkback/client.py`: the public API, `say`, `stop`, `quit_background`.
 - `talkback/__main__.py`: the command line.
 - `talkback/settings.py`: load and check `settings.toml`.

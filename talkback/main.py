@@ -10,6 +10,7 @@ from talkback.client import PIPE
 from talkback.log import SETTINGS, chosen_log_dir, write_line
 
 ROOT = Path(__file__).resolve().parent.parent
+TRAY_SECONDS = 1.0  # open the icon by then, if nothing was spoken
 
 
 def main() -> None:
@@ -20,9 +21,17 @@ def main() -> None:
     # The pipe is claimed before the slow imports, so that a caller can connect.
     from pynput import keyboard
 
-    from talkback.core import Action, Exit, State, update
+    from talkback.core import (
+        Action,
+        Exit,
+        SentenceStarted,
+        State,
+        Tick,
+        speaking,
+        update,
+    )
     from talkback.edges import Edges, Player, log_action, run_effect, start_edges
-    from talkback.settings import load_settings
+    from talkback.settings import key_label, load_settings
     from talkback.tts import load_voice
 
     settings = load_settings(SETTINGS)
@@ -38,14 +47,32 @@ def main() -> None:
     write_line(log_dir, "Ready", ready)
     stop_key = keyboard.Key[settings.stop_key]
     start_edges(edges, listener, voice, settings.voice, settings.speed, stop_key)
-    running = True
-    while running:
-        action = actions.get()
-        log_action(log_dir, action)
-        state, effects = update(state, action)
-        for effect in effects:
-            run_effect(effect, edges)
-        running = Exit() not in effects
+    hint = f"talkback - press {key_label(settings.stop_key)} to stop speech"
+    icon = None
+    opens_at = time.perf_counter() + TRAY_SECONDS
+    try:
+        running = True
+        while running:
+            action = actions.get()
+            log_action(log_dir, action)
+            was_speaking = speaking(state)
+            state, effects = update(state, action)
+            for effect in effects:
+                run_effect(effect, edges)
+            running = Exit() not in effects
+            # The icon's imports wait, so that they do not delay the first audio.
+            due = isinstance(action, SentenceStarted) or (
+                isinstance(action, Tick) and action.now > opens_at
+            )
+            if icon is None and due and running:
+                from talkback.tray import close_tray, open_tray, show_speaking
+
+                icon = open_tray(actions, hint, speaking(state))
+            elif icon is not None and speaking(state) != was_speaking:
+                show_speaking(icon, speaking(state))
+    finally:
+        if icon is not None:
+            close_tray(icon)
 
 
 if __name__ == "__main__":
