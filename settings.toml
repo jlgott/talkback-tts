@@ -1,4 +1,4 @@
 # talkback settings. Restart the background process after editing (hook --quit).
 voice = "male"       # "male" or "female", unless the flag file says one of them
-speed = 1.1          # 1.0 = as the model predicts, larger is faster
+speed = 1.35         # 1.0 = as the model predicts, larger is faster
 stop_key = "ctrl_l"  # a pynput Key name: ctrl_l, ctrl_r, caps_lock, f9, ...

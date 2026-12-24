@@ -15,8 +15,9 @@ Model files go in `models/tiny-voca/` (not in git):
 
 ## Use
 
-Speech is on while the flag file `~/.claude/speech-enabled` exists. The file may hold `male`
-or `female`; a change applies from the next reply. `TALKBACK_FLAG` names another flag file.
+Speech is on while the flag file `~/.claude/speech-enabled` exists. The file may hold `male` or
+`female` and a speed from 0.5 to 2.0, in any order (`female 1.5`); a change applies from the next
+reply. `TALKBACK_FLAG` names another flag file.
 
 Stop hook command (the background process starts by itself):
 

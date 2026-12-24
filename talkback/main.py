@@ -26,13 +26,15 @@ def main() -> None:
     from talkback.tts import load_voice
 
     settings = load_settings(ROOT / "settings.toml")
-    voice = load_voice(ROOT / "models" / "tiny-voca", settings.speed)
+    voice = load_voice(ROOT / "models" / "tiny-voca")
     actions: queue.Queue[Action] = queue.Queue()
     edges = Edges(actions, queue.Queue(), Player(actions, voice.sample_rate))
-    state = State(0, (), False, 0, None, time.perf_counter(), settings.voice)
+    state = State(
+        0, (), False, 0, None, time.perf_counter(), settings.voice, settings.speed
+    )
     write_line("Ready", {"voice": settings.voice, "speed": settings.speed})
     stop_key = keyboard.Key[settings.stop_key]
-    start_edges(edges, listener, voice, settings.voice, stop_key)
+    start_edges(edges, listener, voice, settings.voice, settings.speed, stop_key)
     running = True
     while running:
         action = actions.get()

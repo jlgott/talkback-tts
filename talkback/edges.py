@@ -37,7 +37,7 @@ from talkback.core import (
     Tick,
     TooLong,
     Unreadable,
-    to_gender,
+    read_choice,
 )
 from talkback.hook import QUIT, SPEAK, STOP, flag_path
 from talkback.log import write_line
@@ -73,11 +73,14 @@ class Edges:
 # Pipe, clock, key
 
 
-def to_action(message: bytes, default: Gender, at: float) -> Action | None:
+def to_action(
+    message: bytes, default: Gender, default_speed: float, at: float
+) -> Action | None:
     kind, body = message[:1], message[1:]
     if kind == SPEAK:
-        word, _, text = body.decode("utf-8").partition("\n")
-        return Message(spoken(text), len(text), to_gender(word) or default, at)
+        words, _, text = body.decode("utf-8").partition("\n")
+        voice, speed = read_choice(words, default, default_speed)
+        return Message(spoken(text), len(text), voice, speed, at)
     if kind == STOP:
         return StopAsked(at)
     if kind == QUIT:
@@ -85,12 +88,17 @@ def to_action(message: bytes, default: Gender, at: float) -> Action | None:
     return None
 
 
-def receive(actions: queue.Queue[Action], listener: Listener, default: Gender) -> None:
+def receive(
+    actions: queue.Queue[Action],
+    listener: Listener,
+    default: Gender,
+    default_speed: float,
+) -> None:
     while True:
         try:
             with listener.accept() as connection:
                 action = to_action(
-                    connection.recv_bytes(), default, time.perf_counter()
+                    connection.recv_bytes(), default, default_speed, time.perf_counter()
                 )
             if action is not None:
                 actions.put(action)
@@ -148,6 +156,7 @@ def start_edges(
     listener: Listener,
     voice: Voice,
     default: Gender,
+    default_speed: float,
     stop_key: keyboard.Key,
 ) -> None:
     held = Held()
@@ -157,7 +166,9 @@ def start_edges(
         win32_event_filter=ignore_injected,
     ).start()
     threading.Thread(
-        target=receive, args=(edges.actions, listener, default), daemon=True
+        target=receive,
+        args=(edges.actions, listener, default, default_speed),
+        daemon=True,
     ).start()
     threading.Thread(target=tick, args=(edges.actions,), daemon=True).start()
     threading.Thread(
@@ -175,7 +186,7 @@ def synthesis(
         request = requests.get()
         try:
             started = time.perf_counter()
-            result = synthesize(voice, request.text, request.voice)
+            result = synthesize(voice, request.text, request.voice, request.speed)
             ms = round((time.perf_counter() - started) * 1000)
             # an array cannot be matched against a string: tell them apart first
             if not isinstance(result, str):
@@ -257,8 +268,9 @@ def close(player: Player, abort: bool) -> None:
 def action_fields(action: Action) -> dict[str, str | int | float | None]:
     """The logged fields of an action. Never the text, only counts."""
     match action:
-        case Message(parts=parts, chars=chars, voice=voice):
-            return {"chars": chars, "sentences": len(parts), "voice": voice}
+        case Message(parts=parts, chars=chars, voice=voice, speed=speed):
+            counts = {"chars": chars, "sentences": len(parts)}
+            return {**counts, "voice": voice, "speed": speed}
         case Synthesized(generation=generation, samples=samples, synth_ms=ms):
             return {"generation": generation, "synth_ms": ms, "samples": len(samples)}
         case TooLong(generation=generation, piece=piece):

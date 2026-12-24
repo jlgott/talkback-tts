@@ -24,13 +24,12 @@ class Voice:
     phonemizer: Phonemizer
     male: int  # index of the speaker M2
     female: int  # index of the speaker F2
-    speed: float
     max_phones: int
     max_frames: int
     sample_rate: int
 
 
-def load_voice(model_dir: Path, speed: float) -> Voice:
+def load_voice(model_dir: Path) -> Voice:
     meta = json.loads((model_dir / "tiny-voca.json").read_text(encoding="utf-8"))
     options = ort.SessionOptions()
     options.intra_op_num_threads = THREADS
@@ -42,14 +41,15 @@ def load_voice(model_dir: Path, speed: float) -> Voice:
         phonemizer=Phonemizer(model_dir / "phonemizer"),
         male=meta["voices"].index("M2"),
         female=meta["voices"].index("F2"),
-        speed=speed,
         max_phones=meta["max_tokens"] - 12,
         max_frames=meta["max_frames"],
         sample_rate=meta["sample_rate"],
     )
 
 
-def synthesize(voice: Voice, text: str, gender: Gender) -> Samples | Refusal:
+def synthesize(
+    voice: Voice, text: str, gender: Gender, speed: float
+) -> Samples | Refusal:
     try:
         phones = tokenize(voice.phonemizer.pieces(text))
     except ValueError:  # nothing to pronounce
@@ -61,7 +61,7 @@ def synthesize(voice: Voice, text: str, gender: Gender) -> Samples | Refusal:
         "tokens": np.array([phones.ids], dtype=np.int64),
         "stress": np.array([phones.stress], dtype=np.int64),
         "voice": np.array([speaker], dtype=np.int64),
-        "speed": np.array([voice.speed], dtype=np.float32),
+        "speed": np.array([speed], dtype=np.float32),
         "pitch_shift": np.array([0.0], dtype=np.float32),
         "pitch_range": np.array([1.0], dtype=np.float32),
     }

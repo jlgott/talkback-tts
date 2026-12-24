@@ -1,5 +1,6 @@
 """Pure state machine: update(state, action) -> (new_state, effects). No IO here."""
 
+import math
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -10,6 +11,8 @@ from talkback.text import shorter
 
 IDLE_EXIT_SECONDS: float = 2 * 60 * 60
 AHEAD: int = 2  # sentences in the player at once: the one playing and the next
+SLOWEST: float = 0.5
+FASTEST: float = 2.0
 
 Samples = npt.NDArray[np.float32]
 Gender = Literal["male", "female"]
@@ -27,6 +30,7 @@ class State:
     received_at: float | None  # set until the message's first audio
     active_at: float
     voice: Gender  # of the message being spoken
+    speed: float
 
 
 # Actions: things that happened
@@ -37,6 +41,7 @@ class Message:
     parts: tuple[str, ...]
     chars: int
     voice: Gender
+    speed: float
     at: float
 
 
@@ -121,6 +126,7 @@ class Synthesize:
     generation: int
     text: str
     voice: Gender
+    speed: float
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -164,13 +170,31 @@ def to_gender(word: str) -> Gender | None:
             return None
 
 
+def to_speed(word: str) -> float | None:
+    try:
+        speed = float(word)
+    except ValueError:
+        return None
+    return speed if math.isfinite(speed) else None
+
+
+def read_choice(words: str, voice: Gender, speed: float) -> tuple[Gender, float]:
+    """The flag file's words, in any order. What they leave out stays as given."""
+    for word in words.lower().split():
+        voice = to_gender(word) or voice
+        number = to_speed(word)
+        speed = speed if number is None else number
+    return voice, min(max(speed, SLOWEST), FASTEST)
+
+
 def advance(state: State) -> tuple[State, list[Effect]]:
     """Synthesize the next sentence if there is room, or close a finished stream."""
     if not speaking(state):
         return state, [CloseStream()]
     if state.synthesizing or not state.waiting or state.queued >= AHEAD:
         return state, []
-    effect = Synthesize(state.generation, state.waiting[0], state.voice)
+    text = state.waiting[0]
+    effect = Synthesize(state.generation, text, state.voice, state.speed)
     return replace(state, waiting=state.waiting[1:], synthesizing=True), [effect]
 
 
@@ -188,8 +212,8 @@ def drop(state: State) -> State:
 
 def update(state: State, action: Action) -> tuple[State, list[Effect]]:
     match action:
-        case Message(parts=parts, voice=voice, at=at):
-            fresh = replace(drop(state), waiting=parts, voice=voice)
+        case Message(parts=parts, voice=voice, speed=speed, at=at):
+            fresh = replace(drop(state), waiting=parts, voice=voice, speed=speed)
             fresh = replace(fresh, received_at=at, active_at=at)
             fresh, effects = advance(fresh)
             return fresh, [Silence(None), *effects]

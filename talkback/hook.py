@@ -25,10 +25,9 @@ def flag_path() -> Path:
     return Path(override) if override else Path.home() / ".claude" / "speech-enabled"
 
 
-def chosen_voice(flag: Path) -> str:
-    """The flag file may hold "male" or "female"; anything else is no choice."""
-    word = flag.read_text(encoding="utf-8-sig", errors="replace").strip().lower()
-    return word if word in ("male", "female") else ""
+def flag_words(flag: Path) -> str:
+    """The flag file may name a voice and a speed. Returned as one line."""
+    return " ".join(flag.read_text(encoding="utf-8-sig", errors="replace").split())
 
 
 def send(message: bytes) -> None:
@@ -59,8 +58,8 @@ def speak() -> None:
     text = data.get("last_assistant_message") or ""
     if not text:
         return
-    # one line with the voice, then the text
-    body = f"{chosen_voice(flag)}\n{text}"
+    # one line with the flag file's words, then the text
+    body = f"{flag_words(flag)}\n{text}"
     message = SPEAK + body.encode("utf-8", errors="replace")
     try:
         send(message)
