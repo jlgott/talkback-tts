@@ -7,12 +7,11 @@ tiny-voca voice. Nothing leaves the machine.
 
     uv sync
 
-Model files go in `models/tiny-voca/` (not in git):
+The first `uv sync` needs internet for the Python libraries. After that, talkback runs offline.
 
-- `tiny-voca.onnx`, `tiny-voca.json`: made from `weights/tiny-voca.pt` with
-  `python -m tiny_voca.export --checkpoint tiny-voca.pt --output tiny-voca.onnx`
-  (needs torch and onnx; run it in a throwaway container).
-- `phonemizer/`: tiny-voca's `weights/phonemizer/`.
+The voice model is in `models/tiny-voca/`. `tiny-voca.onnx` was exported from tiny-voca's
+`weights/tiny-voca.pt` with `python -m tiny_voca.export`; `phonemizer/` is its
+`weights/phonemizer/`, unchanged.
 
 ## Use
 
@@ -77,3 +76,5 @@ the text itself.
   `8cd889e4de7be6bd1dd2e6891344a0729fa14dd4`, in `vendor/dizione` (modules and tables
   unchanged, command line tool left out). Its data is built from CMUdict and the Wikipedia
   Homograph Data.
+- Pronunciation data: `models/tiny-voca/phonemizer/LICENSE.cmudict` (Carnegie Mellon University)
+  and `LICENSE.homograph-data` (Apache-2.0).
