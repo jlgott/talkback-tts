@@ -31,7 +31,7 @@ background process, which reads it aloud. Nothing leaves the machine.
 
 - `talkback/core.py`: State, Action, Effect and `update`.
 - `talkback/text.py`: `spoken(markdown)`, the sentences to say. Pure.
-- `talkback/tts.py`: tiny-voca ONNX, `synthesize(voice, sentence, gender)`.
+- `talkback/tts.py`: tiny-voca ONNX, `synthesize(voice, sentence, gender, speed)`.
 - `talkback/edges.py`: all IO of the background process, effect runner.
 - `talkback/hook.py`: Stop hook entry, `--stop`, `--quit`.
 - `talkback/settings.py`: load and check `settings.toml`.
