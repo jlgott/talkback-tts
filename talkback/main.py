@@ -21,6 +21,7 @@ def main() -> None:
     # The pipe is claimed before the slow imports, so that a caller can connect.
     from pynput import keyboard
 
+    from talkback.choice import CHOICE, read_words
     from talkback.core import (
         Action,
         Exit,
@@ -28,6 +29,7 @@ def main() -> None:
         SentenceStarted,
         State,
         Tick,
+        read_choice,
         speaking,
         update,
     )
@@ -40,14 +42,15 @@ def main() -> None:
     voice = load_voice(ROOT / "models" / "tiny-voca")
     actions: queue.Queue[Action] = queue.Queue()
     player = Player(actions, voice.sample_rate)
-    edges = Edges(actions, queue.Queue(), player, log_dir)
+    edges = Edges(actions, queue.Queue(), player, log_dir, CHOICE)
+    chosen, pace = read_choice(read_words(CHOICE), settings.voice, settings.speed)
     state = State(
-        0, (), False, 0, None, time.perf_counter(), settings.voice, settings.speed
+        0, (), False, 0, None, time.perf_counter(), chosen, pace, chosen, pace
     )
-    ready = {"voice": settings.voice, "speed": settings.speed}
+    ready = {"voice": chosen, "speed": pace}
     write_line(log_dir, "Ready", ready)
     stop_key = keyboard.Key[settings.stop_key]
-    start_edges(edges, listener, voice, settings.voice, settings.speed, stop_key)
+    start_edges(edges, listener, voice, stop_key)
     hint = f"talkback - press {key_label(settings.stop_key)} to stop speech"
     icon = None
     opens_at = time.perf_counter() + TRAY_SECONDS
@@ -57,6 +60,7 @@ def main() -> None:
             action = actions.get()
             log_action(log_dir, action)
             was_speaking = speaking(state)
+            was_saved = (state.saved_voice, state.saved_speed)
             state, effects = update(state, action)
             for effect in effects:
                 run_effect(effect, edges)
@@ -67,16 +71,22 @@ def main() -> None:
             )
             if icon is None and due and running:
                 from talkback.tray import (
+                    build_menu,
                     close_tray,
                     notify,
                     open_tray,
+                    show_menu,
                     show_speaking,
                 )
 
-                icon = open_tray(actions, hint, speaking(state))
+                menu = build_menu(actions, hint, state.saved_voice, state.saved_speed)
+                icon = open_tray(menu, speaking(state))
             elif icon is not None:
                 if speaking(state) != was_speaking:
                     show_speaking(icon, speaking(state))
+                saved = (state.saved_voice, state.saved_speed)
+                if saved != was_saved:
+                    show_menu(icon, build_menu(actions, hint, *saved))
                 for effect in effects:
                     if isinstance(effect, Notify):
                         notify(icon, effect.message)

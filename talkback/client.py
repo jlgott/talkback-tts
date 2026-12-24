@@ -8,8 +8,10 @@ import time
 from multiprocessing.connection import Client
 from pathlib import Path
 
+from talkback.choice import CHOICE, write_choice
+
 PIPE = r"\\.\pipe\talkback"
-SPEAK, STOP, QUIT = b"S", b"X", b"Q"
+SPEAK, STOP, QUIT, SAVE = b"S", b"X", b"Q", b"C"
 START_SECONDS = 5
 
 
@@ -52,10 +54,23 @@ def send_words(words: str, text: str) -> None:
                 raise
 
 
+def to_words(voice: str, speed: float | None) -> str:
+    return voice if speed is None else f"{voice} {speed}"
+
+
 def say(text: str, voice: str = "", speed: float | None = None) -> None:
-    """voice is "male" or "female". What is left out comes from settings.toml."""
+    """voice is "male" or "female". What is left out is the saved choice."""
     if text:
-        send_words(voice if speed is None else f"{voice} {speed}", text)
+        send_words(to_words(voice, speed), text)
+
+
+def save_choice(voice: str = "", speed: float | None = None) -> None:
+    """Make this the voice and speed of every text that names none."""
+    words = to_words(voice, speed)
+    try:
+        send(SAVE + words.encode("utf-8"))  # the icon's marks follow
+    except OSError:
+        write_choice(CHOICE, words)  # not running: no need to start it
 
 
 def send_if_running(message: bytes) -> None:

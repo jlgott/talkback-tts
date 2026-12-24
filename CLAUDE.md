@@ -22,7 +22,7 @@ aloud. Nothing leaves the machine.
 
 - No network calls at runtime. Model files live in `models/`.
 - Python only via the `uv` venv in this folder. Ask before adding a dependency.
-- `client.py` and `log.py` use the standard library only: a caller must start fast.
+- `client.py`, `choice.py` and `log.py` use the standard library only: a caller must start fast.
 - Never log the text being spoken.
 - `vendor/` is third-party code: do not edit it.
 - One change per commit.
@@ -34,7 +34,8 @@ aloud. Nothing leaves the machine.
 - `talkback/tts.py`: tiny-voca ONNX, `synthesize(voice, sentence, gender, speed)`.
 - `talkback/edges.py`: all IO of the background process, effect runner.
 - `talkback/tray.py`: the icon by the clock (`pystray`): draw it, show it, post what was clicked.
-- `talkback/client.py`: the public API, `say`, `stop`, `quit_background`.
+- `talkback/client.py`: the public API, `say`, `stop`, `save_choice`, `quit_background`.
+- `talkback/choice.py`: read and write `choice`, the saved voice and speed (git-ignored).
 - `talkback/__main__.py`: the command line.
 - `talkback/settings.py`: load and check `settings.toml`.
 - `talkback/log.py`: one JSON line per event; to `log/` only when `log = true`, else in memory.

@@ -31,6 +31,8 @@ class State:
     active_at: float
     voice: Gender  # of the message being spoken
     speed: float
+    saved_voice: Gender  # for every text that names none
+    saved_speed: float
 
 
 # Actions: things that happened
@@ -40,8 +42,8 @@ class State:
 class Message:
     parts: tuple[str, ...]
     chars: int
-    voice: Gender
-    speed: float
+    voice: Gender | None  # None: the saved one
+    speed: float | None
     at: float
 
 
@@ -58,6 +60,12 @@ class ReadAsked:
 @dataclass(frozen=True, slots=True, eq=False)
 class NothingCopied:
     pass
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ChoiceMade:
+    voice: Gender | None  # None: not chosen now
+    speed: float | None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -117,6 +125,7 @@ Action = (
     | StopAsked
     | ReadAsked
     | NothingCopied
+    | ChoiceMade
     | QuitAsked
     | Tick
     | Synthesized
@@ -163,14 +172,18 @@ class FirstAudio:
 
 @dataclass(frozen=True, slots=True)
 class ReadClipboard:
-    voice: Gender
-    speed: float
     asked_at: float
 
 
 @dataclass(frozen=True, slots=True)
 class Notify:
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class SaveChoice:
+    voice: Gender | None
+    speed: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +199,7 @@ Effect = (
     | FirstAudio
     | ReadClipboard
     | Notify
+    | SaveChoice
     | Exit
 )
 
@@ -210,13 +224,22 @@ def to_speed(word: str) -> float | None:
     return speed if math.isfinite(speed) else None
 
 
-def read_choice(words: str, voice: Gender, speed: float) -> tuple[Gender, float]:
-    """The caller's words, in any order. What they leave out stays as given."""
+def named_choice(words: str) -> tuple[Gender | None, float | None]:
+    """The voice and speed the words name, in any order; None where they do not."""
+    voice: Gender | None = None
+    speed: float | None = None
     for word in words.lower().split():
         voice = to_gender(word) or voice
         number = to_speed(word)
-        speed = speed if number is None else number
-    return voice, min(max(speed, SLOWEST), FASTEST)
+        speed = speed if number is None else min(max(number, SLOWEST), FASTEST)
+    return voice, speed
+
+
+def read_choice(words: str, voice: Gender, speed: float) -> tuple[Gender, float]:
+    """As named_choice, but what the words leave out stays as given."""
+    named_voice, named_speed = named_choice(words)
+    speed = speed if named_speed is None else named_speed
+    return named_voice or voice, min(max(speed, SLOWEST), FASTEST)
 
 
 def advance(state: State) -> tuple[State, list[Effect]]:
@@ -245,17 +268,31 @@ def drop(state: State) -> State:
 def update(state: State, action: Action) -> tuple[State, list[Effect]]:
     match action:
         case Message(parts=parts, voice=voice, speed=speed, at=at):
-            fresh = replace(drop(state), waiting=parts, voice=voice, speed=speed)
+            fresh = replace(
+                drop(state),
+                waiting=parts,
+                voice=voice or state.saved_voice,
+                speed=state.saved_speed if speed is None else speed,
+            )
             fresh = replace(fresh, received_at=at, active_at=at)
             fresh, effects = advance(fresh)
             return fresh, [Silence(None), *effects]
         case StopAsked(at=at) | ReadAsked(at=at) if speaking(state):
             return replace(drop(state), active_at=at), [Silence(at)]
         case ReadAsked(at=at):
-            read = ReadClipboard(state.voice, state.speed, at)
-            return replace(state, active_at=at), [read]
+            return replace(state, active_at=at), [ReadClipboard(at)]
         case NothingCopied():
             return state, [Notify("Copy some text first.")]
+        case ChoiceMade(voice=voice, speed=speed):
+            # also the text being spoken: the choice wins over its own voice
+            chosen = replace(
+                state,
+                voice=voice or state.voice,
+                speed=state.speed if speed is None else speed,
+                saved_voice=voice or state.saved_voice,
+                saved_speed=state.saved_speed if speed is None else speed,
+            )
+            return chosen, [SaveChoice(voice, speed)]
         case QuitAsked():
             return drop(state), [Silence(None), Exit()]
         case Tick(now=now) if not speaking(state):

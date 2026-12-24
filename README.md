@@ -46,6 +46,17 @@ clipboard is read only at that click and is not changed; the voice and speed are
 last message. To end the process, right-click the icon and choose Quit. The next text starts it
 again.
 
+## Voice and speed
+
+Choose them in the icon's menu (Voice, Speed), or without speaking:
+
+    talkback --save --voice female --speed 1.5    # either one alone is fine
+
+From Python: `save_choice(voice="female", speed=1.5)`. The choice is kept in the file `choice`
+and applies from the next sentence, also in the middle of speech. It is used for every text,
+unless a caller names a voice or speed for that one text. Until you choose, `settings.toml`
+decides.
+
 ## What is not said
 
 Code blocks and tables. Where no sentence introduces one, it says that there is code or a table

@@ -18,21 +18,23 @@ import numpy.typing as npt
 import sounddevice as sd
 from pynput import keyboard
 
-from talkback.client import QUIT, SPEAK, STOP
+from talkback.choice import write_choice
+from talkback.client import QUIT, SAVE, SPEAK, STOP
 from talkback.core import (
     Action,
+    ChoiceMade,
     CloseStream,
     Effect,
     Exit,
     Failed,
     FirstAudio,
-    Gender,
     Message,
     NothingCopied,
     Play,
     QuitAsked,
     ReadClipboard,
     Samples,
+    SaveChoice,
     SentenceEnded,
     SentenceStarted,
     Silence,
@@ -43,7 +45,7 @@ from talkback.core import (
     Tick,
     TooLong,
     Unreadable,
-    read_choice,
+    named_choice,
 )
 from talkback.log import write_line
 from talkback.text import spoken
@@ -76,19 +78,20 @@ class Edges:
     requests: queue.Queue[Synthesize]
     player: Player
     log_dir: Path | None  # None: the log stays in memory
+    choice_path: Path
 
 
 # Pipe, clock, key
 
 
-def to_action(
-    message: bytes, default: Gender, default_speed: float, at: float
-) -> Action | None:
+def to_action(message: bytes, at: float) -> Action | None:
     kind, body = message[:1], message[1:]
     if kind == SPEAK:
         words, _, text = body.decode("utf-8").partition("\n")
-        voice, speed = read_choice(words, default, default_speed)
+        voice, speed = named_choice(words)
         return Message(spoken(text), len(text), voice, speed, at)
+    if kind == SAVE:
+        return ChoiceMade(*named_choice(body.decode("utf-8")))
     if kind == STOP:
         return StopAsked(at)
     if kind == QUIT:
@@ -96,18 +99,11 @@ def to_action(
     return None
 
 
-def receive(
-    actions: queue.Queue[Action],
-    listener: Listener,
-    default: Gender,
-    default_speed: float,
-) -> None:
+def receive(actions: queue.Queue[Action], listener: Listener) -> None:
     while True:
         try:
             with listener.accept() as connection:
-                action = to_action(
-                    connection.recv_bytes(), default, default_speed, time.perf_counter()
-                )
+                action = to_action(connection.recv_bytes(), time.perf_counter())
             if action is not None:
                 actions.put(action)
         except Exception:  # noqa: BLE001 - a worker thread must report, never die
@@ -163,8 +159,6 @@ def start_edges(
     edges: Edges,
     listener: Listener,
     voice: Voice,
-    default: Gender,
-    default_speed: float,
     stop_key: keyboard.Key,
 ) -> None:
     held = Held()
@@ -174,9 +168,7 @@ def start_edges(
         win32_event_filter=ignore_injected,
     ).start()
     threading.Thread(
-        target=receive,
-        args=(edges.actions, listener, default, default_speed),
-        daemon=True,
+        target=receive, args=(edges.actions, listener), daemon=True
     ).start()
     threading.Thread(target=tick, args=(edges.actions,), daemon=True).start()
     threading.Thread(
@@ -245,7 +237,7 @@ def clipboard_action(request: ReadClipboard) -> Action:
     if not text.strip():
         return NothingCopied()
     parts = spoken(text)
-    return Message(parts, len(text), request.voice, request.speed, request.asked_at)
+    return Message(parts, len(text), None, None, request.asked_at)
 
 
 # Audio out
@@ -351,6 +343,12 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             close(edges.player, abort=False)
         case FirstAudio(ms=ms):
             write_line(edges.log_dir, "FirstAudio", {"ms": ms})
+        case SaveChoice(voice=voice, speed=speed):
+            words = " ".join(str(word) for word in (voice, speed) if word is not None)
+            try:
+                write_choice(edges.choice_path, words)
+            except OSError:
+                edges.actions.put(Failed(None, traceback.format_exc()))
         case ReadClipboard():
             try:
                 edges.actions.put(clipboard_action(effect))

@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from talkback.client import quit_background, say, stop
+from talkback.client import quit_background, save_choice, say, stop
 
 
 def main() -> None:
@@ -18,8 +18,15 @@ def main() -> None:
     action.add_argument(
         "--quit", action="store_true", help="end the background process"
     )
+    action.add_argument(
+        "--save", action="store_true", help="keep --voice and --speed; say nothing"
+    )
     args = parser.parse_args()
-    if args.stop:
+    if args.save and not args.voice and args.speed is None:
+        parser.error("--save needs --voice or --speed")
+    if args.save:
+        save_choice(args.voice, args.speed)
+    elif args.stop:
         stop()
     elif args.quit:
         quit_background()
