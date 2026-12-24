@@ -69,6 +69,16 @@ The log is off by default: recent lines, failures included, stay in memory and n
 With `log = true`, `log/YYYY-MM-DD.jsonl` holds one line per action (UTC), with counts but never
 the text itself.
 
+## Code style
+
+- Elm style: a pure `update(state, action) -> (new_state, effects)` core, with all IO in separate
+  edges.
+- Fully typed Python, clean under `ruff` and `ty`.
+- Written to be ported to Rust: the core maps onto enums and `match`; the edges would be rewritten
+  with Rust libraries.
+
+The full rules are in `CLAUDE.md`.
+
 ## Credits
 
 - [tiny-voca](https://github.com/n4ze3m/tiny-voca), Apache-2.0 (`LICENSE-tiny-voca`): the voice
