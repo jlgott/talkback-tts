@@ -51,6 +51,16 @@ class StopAsked:
 
 
 @dataclass(frozen=True, slots=True, eq=False)
+class ReadAsked:
+    at: float  # the icon was clicked
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class NothingCopied:
+    pass
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class QuitAsked:
     pass
 
@@ -105,6 +115,8 @@ class Failed:
 Action = (
     Message
     | StopAsked
+    | ReadAsked
+    | NothingCopied
     | QuitAsked
     | Tick
     | Synthesized
@@ -150,11 +162,32 @@ class FirstAudio:
 
 
 @dataclass(frozen=True, slots=True)
+class ReadClipboard:
+    voice: Gender
+    speed: float
+    asked_at: float
+
+
+@dataclass(frozen=True, slots=True)
+class Notify:
+    message: str
+
+
+@dataclass(frozen=True, slots=True)
 class Exit:
     pass
 
 
-Effect = Synthesize | Play | Silence | CloseStream | FirstAudio | Exit
+Effect = (
+    Synthesize
+    | Play
+    | Silence
+    | CloseStream
+    | FirstAudio
+    | ReadClipboard
+    | Notify
+    | Exit
+)
 
 
 def speaking(state: State) -> bool:
@@ -216,8 +249,13 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             fresh = replace(fresh, received_at=at, active_at=at)
             fresh, effects = advance(fresh)
             return fresh, [Silence(None), *effects]
-        case StopAsked(at=at) if speaking(state):
+        case StopAsked(at=at) | ReadAsked(at=at) if speaking(state):
             return replace(drop(state), active_at=at), [Silence(at)]
+        case ReadAsked(at=at):
+            read = ReadClipboard(state.voice, state.speed, at)
+            return replace(state, active_at=at), [read]
+        case NothingCopied():
+            return state, [Notify("Copy some text first.")]
         case QuitAsked():
             return drop(state), [Silence(None), Exit()]
         case Tick(now=now) if not speaking(state):

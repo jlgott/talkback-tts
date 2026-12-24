@@ -1,4 +1,4 @@
-"""The icon by the clock: draw it, show it, post QuitAsked. No logic here."""
+"""The icon by the clock: draw it, show it, post what was clicked. No logic here."""
 
 import queue
 import time
@@ -7,9 +7,10 @@ from functools import partial
 import pystray
 from PIL import Image, ImageDraw
 
-from talkback.core import Action, QuitAsked
+from talkback.core import Action, QuitAsked, ReadAsked
 
 READY_SECONDS = 2.0
+TOOLTIP = "talkback - click to read copied text"
 
 
 def draw_icon(speaking: bool) -> Image.Image:
@@ -28,19 +29,30 @@ def post_quit(actions: queue.Queue[Action], icon: object, item: object) -> None:
     actions.put(QuitAsked())
 
 
+def post_read(actions: queue.Queue[Action], icon: object, item: object) -> None:
+    actions.put(ReadAsked(time.perf_counter()))
+
+
 def open_tray(actions: queue.Queue[Action], hint: str, speaking: bool) -> pystray.Icon:
     """Show the icon. It runs on its own thread until close_tray."""
     menu = pystray.Menu(
         pystray.MenuItem(hint, None, enabled=False),
+        pystray.MenuItem(  # default: a left click runs it
+            "Read copied text / stop", partial(post_read, actions), default=True
+        ),
         pystray.MenuItem("Quit", partial(post_quit, actions)),
     )
-    icon = pystray.Icon("talkback", draw_icon(speaking), hint, menu)
+    icon = pystray.Icon("talkback", draw_icon(speaking), TOOLTIP, menu)
     icon.run_detached()
     return icon
 
 
 def show_speaking(icon: pystray.Icon, speaking: bool) -> None:
     icon.icon = draw_icon(speaking)
+
+
+def notify(icon: pystray.Icon, message: str) -> None:
+    icon.notify(message, "talkback")
 
 
 def close_tray(icon: pystray.Icon) -> None:

@@ -24,6 +24,7 @@ def main() -> None:
     from talkback.core import (
         Action,
         Exit,
+        Notify,
         SentenceStarted,
         State,
         Tick,
@@ -65,11 +66,20 @@ def main() -> None:
                 isinstance(action, Tick) and action.now > opens_at
             )
             if icon is None and due and running:
-                from talkback.tray import close_tray, open_tray, show_speaking
+                from talkback.tray import (
+                    close_tray,
+                    notify,
+                    open_tray,
+                    show_speaking,
+                )
 
                 icon = open_tray(actions, hint, speaking(state))
-            elif icon is not None and speaking(state) != was_speaking:
-                show_speaking(icon, speaking(state))
+            elif icon is not None:
+                if speaking(state) != was_speaking:
+                    show_speaking(icon, speaking(state))
+                for effect in effects:
+                    if isinstance(effect, Notify):
+                        notify(icon, effect.message)
     finally:
         if icon is not None:
             close_tray(icon)

@@ -39,8 +39,12 @@ being spoken. Restart the background process after editing settings or code.
 ## The icon
 
 While the background process runs, a loudspeaker sits by the clock (Windows may put it under the
-^ arrow): grey is quiet, green is speaking. It appears with the first speech. To end the process,
-right-click it and choose Quit. The next text starts it again.
+^ arrow): grey is quiet, green is speaking. It appears with the first speech.
+
+To hear text from any program, copy it, then left-click the icon. Click again to stop. The
+clipboard is read only at that click and is not changed; the voice and speed are those of the
+last message. To end the process, right-click the icon and choose Quit. The next text starts it
+again.
 
 ## What is not said
 

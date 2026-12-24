@@ -1,10 +1,12 @@
-"""All IO: pipe, clock, stop key, synthesis thread, audio out, log."""
+"""All IO: pipe, clock, stop key, clipboard, synthesis thread, audio out, log."""
 
+import ctypes
 import queue
 import threading
 import time
 import traceback
 from collections import deque
+from ctypes import wintypes
 from dataclasses import dataclass, field, fields
 from functools import partial
 from multiprocessing.connection import Listener
@@ -26,8 +28,10 @@ from talkback.core import (
     FirstAudio,
     Gender,
     Message,
+    NothingCopied,
     Play,
     QuitAsked,
+    ReadClipboard,
     Samples,
     SentenceEnded,
     SentenceStarted,
@@ -46,6 +50,8 @@ from talkback.text import spoken
 from talkback.tts import Voice, synthesize
 
 TICK_SECONDS = 1.0
+CF_UNICODETEXT = 13
+OPEN_TRIES = 10
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -201,6 +207,47 @@ def synthesis(
             actions.put(Failed(request.generation, traceback.format_exc()))
 
 
+# Clipboard: read only when asked, never changed
+
+
+def read_clipboard_text() -> str:
+    """The copied text; "" when the clipboard holds none."""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.OpenClipboard.argtypes = (wintypes.HWND,)
+    user32.GetClipboardData.argtypes = (wintypes.UINT,)
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalLock.argtypes = (ctypes.c_void_p,)
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = (ctypes.c_void_p,)
+    for _ in range(OPEN_TRIES):  # another program may hold it for a moment
+        if user32.OpenClipboard(None):
+            break
+        time.sleep(0.01)
+    else:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        pointer = kernel32.GlobalLock(handle) if handle else None
+        if not pointer:
+            return ""
+        try:
+            return ctypes.wstring_at(pointer)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def clipboard_action(request: ReadClipboard) -> Action:
+    copied = read_clipboard_text()
+    text = copied.encode("utf-8", errors="replace").decode("utf-8")
+    if not text.strip():
+        return NothingCopied()
+    parts = spoken(text)
+    return Message(parts, len(text), request.voice, request.speed, request.asked_at)
+
+
 # Audio out
 
 
@@ -304,5 +351,10 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             close(edges.player, abort=False)
         case FirstAudio(ms=ms):
             write_line(edges.log_dir, "FirstAudio", {"ms": ms})
+        case ReadClipboard():
+            try:
+                edges.actions.put(clipboard_action(effect))
+            except Exception:  # noqa: BLE001 - a click must never end the process
+                edges.actions.put(Failed(None, traceback.format_exc()))
         case Exit():
             write_line(edges.log_dir, "Exit", {})
