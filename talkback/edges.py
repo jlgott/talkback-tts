@@ -1,0 +1,294 @@
+"""All IO: pipe, flag file, stop key, synthesis thread, audio out, log."""
+
+import queue
+import threading
+import time
+import traceback
+from collections import deque
+from dataclasses import dataclass, field, fields
+from functools import partial
+from multiprocessing.connection import Listener
+from typing import Protocol
+
+import numpy as np
+import numpy.typing as npt
+import sounddevice as sd
+from pynput import keyboard
+
+from talkback.core import (
+    Action,
+    CloseStream,
+    Effect,
+    Exit,
+    Failed,
+    FirstAudio,
+    Gender,
+    Message,
+    Play,
+    QuitAsked,
+    Samples,
+    SentenceEnded,
+    SentenceStarted,
+    Silence,
+    Silenced,
+    StopAsked,
+    Synthesize,
+    Synthesized,
+    Tick,
+    TooLong,
+    Unreadable,
+    to_gender,
+)
+from talkback.hook import QUIT, SPEAK, STOP, flag_path
+from talkback.log import write_line
+from talkback.text import spoken
+from talkback.tts import Voice, synthesize
+
+TICK_SECONDS = 1.0
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Clip:
+    generation: int
+    samples: Samples
+
+
+@dataclass(slots=True)
+class Player:
+    actions: queue.Queue[Action]
+    sample_rate: int
+    clips: deque[Clip] = field(default_factory=deque)
+    position: int = 0  # samples of the first clip already played
+    gap: int | None = None  # silent samples since the last clip ended
+    stream: sd.OutputStream | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Edges:
+    actions: queue.Queue[Action]
+    requests: queue.Queue[Synthesize]
+    player: Player
+
+
+# Pipe, clock, key
+
+
+def to_action(message: bytes, default: Gender, at: float) -> Action | None:
+    kind, body = message[:1], message[1:]
+    if kind == SPEAK:
+        word, _, text = body.decode("utf-8").partition("\n")
+        return Message(spoken(text), len(text), to_gender(word) or default, at)
+    if kind == STOP:
+        return StopAsked(at)
+    if kind == QUIT:
+        return QuitAsked()
+    return None
+
+
+def receive(actions: queue.Queue[Action], listener: Listener, default: Gender) -> None:
+    while True:
+        try:
+            with listener.accept() as connection:
+                action = to_action(
+                    connection.recv_bytes(), default, time.perf_counter()
+                )
+            if action is not None:
+                actions.put(action)
+        except Exception:  # noqa: BLE001 - a worker thread must report, never die
+            actions.put(Failed(None, traceback.format_exc()))
+            time.sleep(0.1)
+
+
+def tick(actions: queue.Queue[Action]) -> None:
+    while True:
+        actions.put(Tick(flag_path().exists(), time.perf_counter()))
+        time.sleep(TICK_SECONDS)
+
+
+@dataclass(slots=True)
+class Held:
+    down: bool = False
+
+
+def on_press(
+    actions: queue.Queue[Action],
+    stop_key: keyboard.Key,
+    held: Held,
+    key: keyboard.Key | keyboard.KeyCode | None,
+) -> None:
+    """Windows repeats key-down while held: ask to stop only the first time."""
+    if key == stop_key and not held.down:
+        held.down = True
+        actions.put(StopAsked(time.perf_counter()))
+
+
+def on_release(
+    stop_key: keyboard.Key,
+    held: Held,
+    key: keyboard.Key | keyboard.KeyCode | None,
+) -> None:
+    if key == stop_key:
+        held.down = False
+
+
+LLKHF_INJECTED = 0x10
+
+
+class KeyData(Protocol):
+    flags: int
+
+
+def ignore_injected(msg: int, data: KeyData) -> bool:
+    """pynput win32 filter: False hides injected keys from the callbacks."""
+    return not data.flags & LLKHF_INJECTED
+
+
+def start_edges(
+    edges: Edges,
+    listener: Listener,
+    voice: Voice,
+    default: Gender,
+    stop_key: keyboard.Key,
+) -> None:
+    held = Held()
+    keyboard.Listener(
+        on_press=partial(on_press, edges.actions, stop_key, held),
+        on_release=partial(on_release, stop_key, held),
+        win32_event_filter=ignore_injected,
+    ).start()
+    threading.Thread(
+        target=receive, args=(edges.actions, listener, default), daemon=True
+    ).start()
+    threading.Thread(target=tick, args=(edges.actions,), daemon=True).start()
+    threading.Thread(
+        target=synthesis, args=(edges.actions, edges.requests, voice), daemon=True
+    ).start()
+
+
+# Synthesis thread
+
+
+def synthesis(
+    actions: queue.Queue[Action], requests: queue.Queue[Synthesize], voice: Voice
+) -> None:
+    while True:
+        request = requests.get()
+        try:
+            started = time.perf_counter()
+            result = synthesize(voice, request.text, request.voice)
+            ms = round((time.perf_counter() - started) * 1000)
+            # an array cannot be matched against a string: tell them apart first
+            if not isinstance(result, str):
+                actions.put(Synthesized(request.generation, result, ms))
+            elif result == "too_long":
+                actions.put(TooLong(request.generation, request.text))
+            else:
+                actions.put(Unreadable(request.generation))
+        except Exception:  # noqa: BLE001 - a worker thread must report, never die
+            actions.put(Failed(request.generation, traceback.format_exc()))
+
+
+# Audio out
+
+
+def fill(
+    player: Player,
+    out: npt.NDArray[np.float32],
+    frames: int,
+    time_info: object,
+    status: sd.CallbackFlags,
+) -> None:
+    """Each sentence starts on the sample where the one before it ended."""
+    filled = 0
+    while filled < frames and player.clips:
+        clip = player.clips[0]
+        if player.position == 0:
+            gap = player.gap
+            gap_ms = None if gap is None else round(gap * 1000 / player.sample_rate)
+            started = SentenceStarted(clip.generation, time.perf_counter(), gap_ms)
+            player.actions.put(started)
+        count = min(frames - filled, len(clip.samples) - player.position)
+        end = player.position + count
+        out[filled : filled + count, 0] = clip.samples[player.position : end]
+        filled += count
+        player.position = end
+        if end == len(clip.samples):
+            player.clips.popleft()
+            player.position = 0
+            player.gap = 0
+            player.actions.put(SentenceEnded(clip.generation, time.perf_counter()))
+    out[filled:] = 0
+    if player.gap is not None and not player.clips:
+        player.gap += frames - filled
+
+
+def play(player: Player, clip: Clip) -> None:
+    player.clips.append(clip)
+    if player.stream is None:
+        player.stream = sd.OutputStream(
+            samplerate=player.sample_rate,
+            channels=1,
+            dtype="float32",
+            latency="low",
+            callback=partial(fill, player),
+        )
+        player.stream.start()
+        ms = round(player.stream.latency * 1000)
+        write_line("StreamOpened", {"latency_ms": ms})
+
+
+def close(player: Player, abort: bool) -> None:
+    """abort cuts the sound at once; otherwise what is buffered plays out."""
+    if player.stream is not None:
+        if abort:
+            player.stream.abort()
+        else:
+            player.stream.stop()
+        player.stream.close()
+        player.stream = None
+    player.clips.clear()
+    player.position = 0
+    player.gap = None
+
+
+# Log and effects
+
+
+def action_fields(action: Action) -> dict[str, str | int | float | None]:
+    """The logged fields of an action. Never the text, only counts."""
+    match action:
+        case Message(parts=parts, chars=chars, voice=voice):
+            return {"chars": chars, "sentences": len(parts), "voice": voice}
+        case Synthesized(generation=generation, samples=samples, synth_ms=ms):
+            return {"generation": generation, "synth_ms": ms, "samples": len(samples)}
+        case TooLong(generation=generation, piece=piece):
+            return {"generation": generation, "chars": len(piece)}
+        case _:
+            return {item.name: getattr(action, item.name) for item in fields(action)}
+
+
+def log_action(action: Action) -> None:
+    if not isinstance(action, Tick):  # one a second: noise
+        write_line(type(action).__name__, action_fields(action))
+
+
+def run_effect(effect: Effect, edges: Edges) -> None:
+    match effect:
+        case Synthesize():
+            edges.requests.put(effect)
+        case Play(generation=generation, samples=samples):
+            try:
+                play(edges.player, Clip(generation, samples))
+            except sd.PortAudioError:
+                edges.actions.put(Failed(generation, traceback.format_exc()))
+        case Silence(asked_at=asked_at):
+            close(edges.player, abort=True)
+            if asked_at is not None:
+                ms = round((time.perf_counter() - asked_at) * 1000)
+                edges.actions.put(Silenced(ms))
+        case CloseStream():
+            close(edges.player, abort=False)
+        case FirstAudio(ms=ms):
+            write_line("FirstAudio", {"ms": ms})
+        case Exit():
+            write_line("Exit", {})
