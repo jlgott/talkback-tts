@@ -1,6 +1,7 @@
 # talkback
 
-Reads Claude Code's final reply aloud on Windows, offline, with the tiny-voca voice.
+An offline text-to-speech speaker for Windows: text in, speech out, from any program. It uses the
+tiny-voca voice. Nothing leaves the machine.
 
 ## Setup
 
@@ -15,30 +16,36 @@ Model files go in `models/tiny-voca/` (not in git):
 
 ## Use
 
-Speech is on while the flag file `~/.claude/speech-enabled` exists. The file may hold `male` or
-`female` and a speed from 0.5 to 2.0, in any order (`female 1.5`); a change applies from the next
-reply. `TALKBACK_FLAG` names another flag file.
+From the command line (`uv run talkback`, or `.venv\Scripts\talkback.exe` from any folder):
 
-Stop hook command (the background process starts by itself):
+    talkback "Hello there"
+    Get-Content notes.md | talkback                # reads stdin, as UTF-8
+    talkback "Hello" --voice female --speed 1.5    # speed 0.5 to 2.0
+    talkback --stop                                # stop the current speech
+    talkback --quit                                # end the background process
 
-    <folder>\.venv\Scripts\python.exe -m talkback.hook
+`python -m talkback` does the same. From Python:
 
-    python -m talkback.hook --stop    stop the current speech
-    python -m talkback.hook --quit    end the background process (after editing settings or code)
+    from talkback.client import say, stop, quit_background
 
-Left Ctrl stops the speech. A new reply replaces the one being spoken. The process exits when
-the flag file is gone or after 2 idle hours.
+    say("Hello there")
+    say("Hello", voice="female", speed=1.5)
+    stop()
+
+Both return at once. A background process keeps the model loaded and speaks; it starts by itself,
+and ends on `--quit` or after 2 idle hours. Left Ctrl stops the speech. New text replaces the text
+being spoken. Restart the background process after editing settings or code.
 
 ## What is not said
 
 Code blocks and tables. Where no sentence introduces one, it says that there is code or a table
 on screen. Text between `<silent>` and `</silent>` is never said; without the closing tag, the
-rest of the reply is silent.
+rest of the text is silent.
 
 `settings.toml` holds the default voice, the speed, the stop key and the log switch.
 The log is off by default: recent lines, failures included, stay in memory and nothing is written.
 With `log = true`, `log/YYYY-MM-DD.jsonl` holds one line per action (UTC), with counts but never
-the reply text.
+the text itself.
 
 ## Credits
 
