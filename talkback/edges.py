@@ -8,6 +8,7 @@ from collections import deque
 from dataclasses import dataclass, field, fields
 from functools import partial
 from multiprocessing.connection import Listener
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -68,6 +69,7 @@ class Edges:
     actions: queue.Queue[Action]
     requests: queue.Queue[Synthesize]
     player: Player
+    log_dir: Path | None  # None: the log stays in memory
 
 
 # Pipe, clock, key
@@ -233,7 +235,7 @@ def fill(
         player.gap += frames - filled
 
 
-def play(player: Player, clip: Clip) -> None:
+def play(player: Player, clip: Clip, log_dir: Path | None) -> None:
     player.clips.append(clip)
     if player.stream is None:
         player.stream = sd.OutputStream(
@@ -245,7 +247,7 @@ def play(player: Player, clip: Clip) -> None:
         )
         player.stream.start()
         ms = round(player.stream.latency * 1000)
-        write_line("StreamOpened", {"latency_ms": ms})
+        write_line(log_dir, "StreamOpened", {"latency_ms": ms})
 
 
 def close(player: Player, abort: bool) -> None:
@@ -279,9 +281,9 @@ def action_fields(action: Action) -> dict[str, str | int | float | None]:
             return {item.name: getattr(action, item.name) for item in fields(action)}
 
 
-def log_action(action: Action) -> None:
+def log_action(log_dir: Path | None, action: Action) -> None:
     if not isinstance(action, Tick):  # one a second: noise
-        write_line(type(action).__name__, action_fields(action))
+        write_line(log_dir, type(action).__name__, action_fields(action))
 
 
 def run_effect(effect: Effect, edges: Edges) -> None:
@@ -290,7 +292,7 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             edges.requests.put(effect)
         case Play(generation=generation, samples=samples):
             try:
-                play(edges.player, Clip(generation, samples))
+                play(edges.player, Clip(generation, samples), edges.log_dir)
             except sd.PortAudioError:
                 edges.actions.put(Failed(generation, traceback.format_exc()))
         case Silence(asked_at=asked_at):
@@ -301,6 +303,6 @@ def run_effect(effect: Effect, edges: Edges) -> None:
         case CloseStream():
             close(edges.player, abort=False)
         case FirstAudio(ms=ms):
-            write_line("FirstAudio", {"ms": ms})
+            write_line(edges.log_dir, "FirstAudio", {"ms": ms})
         case Exit():
-            write_line("Exit", {})
+            write_line(edges.log_dir, "Exit", {})

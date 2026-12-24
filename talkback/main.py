@@ -7,7 +7,7 @@ from multiprocessing.connection import Listener
 from pathlib import Path
 
 from talkback.hook import PIPE
-from talkback.log import write_line
+from talkback.log import SETTINGS, chosen_log_dir, write_line
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,20 +25,23 @@ def main() -> None:
     from talkback.settings import load_settings
     from talkback.tts import load_voice
 
-    settings = load_settings(ROOT / "settings.toml")
+    settings = load_settings(SETTINGS)
+    log_dir = chosen_log_dir(SETTINGS)
     voice = load_voice(ROOT / "models" / "tiny-voca")
     actions: queue.Queue[Action] = queue.Queue()
-    edges = Edges(actions, queue.Queue(), Player(actions, voice.sample_rate))
+    player = Player(actions, voice.sample_rate)
+    edges = Edges(actions, queue.Queue(), player, log_dir)
     state = State(
         0, (), False, 0, None, time.perf_counter(), settings.voice, settings.speed
     )
-    write_line("Ready", {"voice": settings.voice, "speed": settings.speed})
+    ready = {"voice": settings.voice, "speed": settings.speed}
+    write_line(log_dir, "Ready", ready)
     stop_key = keyboard.Key[settings.stop_key]
     start_edges(edges, listener, voice, settings.voice, settings.speed, stop_key)
     running = True
     while running:
         action = actions.get()
-        log_action(action)
+        log_action(log_dir, action)
         state, effects = update(state, action)
         for effect in effects:
             run_effect(effect, edges)
@@ -49,5 +52,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        write_line("Crashed", {"traceback": traceback.format_exc()})
+        failure = {"traceback": traceback.format_exc()}
+        write_line(chosen_log_dir(SETTINGS), "Crashed", failure)
         raise

@@ -35,5 +35,5 @@ background process, which reads it aloud. Nothing leaves the machine.
 - `talkback/edges.py`: all IO of the background process, effect runner.
 - `talkback/hook.py`: Stop hook entry, `--stop`, `--quit`.
 - `talkback/settings.py`: load and check `settings.toml`.
-- `talkback/log.py`: one JSON line per event.
+- `talkback/log.py`: one JSON line per event; to `log/` only when `log = true`, else in memory.
 - `talkback/main.py`: wiring and the loop only.

@@ -35,8 +35,10 @@ Code blocks and tables. Where no sentence introduces one, it says that there is 
 on screen. Text between `<silent>` and `</silent>` is never said; without the closing tag, the
 rest of the reply is silent.
 
-`settings.toml` holds the default voice, the speed and the stop key.
-`log/YYYY-MM-DD.jsonl` holds one line per action (UTC), with counts but never the reply text.
+`settings.toml` holds the default voice, the speed, the stop key and the log switch.
+The log is off by default: recent lines, failures included, stay in memory and nothing is written.
+With `log = true`, `log/YYYY-MM-DD.jsonl` holds one line per action (UTC), with counts but never
+the reply text.
 
 ## Credits
 

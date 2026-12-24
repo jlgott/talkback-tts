@@ -13,7 +13,7 @@ import traceback
 from multiprocessing.connection import Client
 from pathlib import Path
 
-from talkback.log import write_line
+from talkback.log import SETTINGS, chosen_log_dir, write_line
 
 PIPE = r"\\.\pipe\talkback"
 SPEAK, STOP, QUIT = b"S", b"X", b"Q"
@@ -98,5 +98,6 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        write_line("HookFailed", {"traceback": traceback.format_exc()})
+        failure = {"traceback": traceback.format_exc()}
+        write_line(chosen_log_dir(SETTINGS), "HookFailed", failure)
         raise
