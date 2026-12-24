@@ -1,5 +1,7 @@
 # talkback
 
+**Windows only. English only.**
+
 An offline text-to-speech speaker for Windows: text in, speech out, from any program. It uses the
 tiny-voca voice. Nothing leaves the machine.
 
