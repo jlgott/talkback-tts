@@ -22,7 +22,6 @@ aloud. Nothing leaves the machine.
 
 - No network calls at runtime. Model files live in `models/`.
 - Python only via the `uv` venv in this folder. Ask before adding a dependency.
-- `client.py`, `log.py` and `hook.py` use the standard library only: a caller must start fast.
 - Never log the text being spoken.
 - `vendor/` is third-party code: do not edit it.
 - One change per commit.
@@ -35,7 +34,6 @@ aloud. Nothing leaves the machine.
 - `talkback/edges.py`: all IO of the background process, effect runner.
 - `talkback/client.py`: the public API, `say`, `stop`, `quit_background`.
 - `talkback/__main__.py`: the command line.
-- `talkback/hook.py`: temporary adapter for a coding agent's stop hook. Nothing imports it.
 - `talkback/settings.py`: load and check `settings.toml`.
 - `talkback/log.py`: one JSON line per event; to `log/` only when `log = true`, else in memory.
 - `talkback/main.py`: wiring and the loop only.
