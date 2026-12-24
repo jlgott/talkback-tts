@@ -57,7 +57,6 @@ class QuitAsked:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Tick:
-    enabled: bool  # the flag file exists
     now: float
 
 
@@ -179,7 +178,7 @@ def to_speed(word: str) -> float | None:
 
 
 def read_choice(words: str, voice: Gender, speed: float) -> tuple[Gender, float]:
-    """The flag file's words, in any order. What they leave out stays as given."""
+    """The caller's words, in any order. What they leave out stays as given."""
     for word in words.lower().split():
         voice = to_gender(word) or voice
         number = to_speed(word)
@@ -220,8 +219,6 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
         case StopAsked(at=at) if speaking(state):
             return replace(drop(state), active_at=at), [Silence(at)]
         case QuitAsked():
-            return drop(state), [Silence(None), Exit()]
-        case Tick(enabled=False):
             return drop(state), [Silence(None), Exit()]
         case Tick(now=now) if not speaking(state):
             idle = now - state.active_at > IDLE_EXIT_SECONDS

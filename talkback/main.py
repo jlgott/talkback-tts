@@ -6,7 +6,7 @@ import traceback
 from multiprocessing.connection import Listener
 from pathlib import Path
 
-from talkback.hook import PIPE
+from talkback.client import PIPE
 from talkback.log import SETTINGS, chosen_log_dir, write_line
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +17,7 @@ def main() -> None:
         listener = Listener(PIPE, "AF_PIPE")
     except PermissionError:
         return  # another copy has the pipe
-    # The pipe is claimed before the slow imports, so that the hook can connect.
+    # The pipe is claimed before the slow imports, so that a caller can connect.
     from pynput import keyboard
 
     from talkback.core import Action, Exit, State, update

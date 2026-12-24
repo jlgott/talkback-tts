@@ -18,7 +18,7 @@ RECENT: deque[str] = deque(maxlen=200)  # the log when it is not written to disk
 
 def chosen_log_dir(settings: Path) -> Path | None:
     """LOG_DIR if the settings file says log = true; None keeps the log in memory."""
-    import tomllib  # here: the hook needs it only when it has a failure to write
+    import tomllib  # here: a caller that only logs failures starts fast
 
     try:
         with settings.open("rb") as file:

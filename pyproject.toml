@@ -1,14 +1,17 @@
 [project]
 name = "talkback"
 version = "0.1.0"
-description = "Offline spoken replies for Claude Code"
+description = "Offline text-to-speech speaker for Windows: text in, speech out"
 requires-python = ">=3.11"
 dependencies = ["onnxruntime", "numpy", "sounddevice", "pynput"]
 
 [dependency-groups]
 dev = ["ruff", "ty"]
 
-# Installed (editable) so that the hook works from any folder.
+[project.scripts]
+talkback = "talkback.__main__:main"
+
+# Installed (editable) so that it works from any folder.
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

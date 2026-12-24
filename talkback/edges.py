@@ -1,4 +1,4 @@
-"""All IO: pipe, flag file, stop key, synthesis thread, audio out, log."""
+"""All IO: pipe, clock, stop key, synthesis thread, audio out, log."""
 
 import queue
 import threading
@@ -16,6 +16,7 @@ import numpy.typing as npt
 import sounddevice as sd
 from pynput import keyboard
 
+from talkback.client import QUIT, SPEAK, STOP
 from talkback.core import (
     Action,
     CloseStream,
@@ -40,7 +41,6 @@ from talkback.core import (
     Unreadable,
     read_choice,
 )
-from talkback.hook import QUIT, SPEAK, STOP, flag_path
 from talkback.log import write_line
 from talkback.text import spoken
 from talkback.tts import Voice, synthesize
@@ -111,7 +111,7 @@ def receive(
 
 def tick(actions: queue.Queue[Action]) -> None:
     while True:
-        actions.put(Tick(flag_path().exists(), time.perf_counter()))
+        actions.put(Tick(time.perf_counter()))
         time.sleep(TICK_SECONDS)
 
 
