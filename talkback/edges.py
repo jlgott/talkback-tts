@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, fields
 from functools import partial
 from multiprocessing.connection import Listener
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 import numpy.typing as npt
@@ -30,6 +30,8 @@ from talkback.core import (
     FirstAudio,
     Message,
     NothingCopied,
+    Notify,
+    OpenIcon,
     Play,
     QuitAsked,
     ReadClipboard,
@@ -37,6 +39,8 @@ from talkback.core import (
     SaveChoice,
     SentenceEnded,
     SentenceStarted,
+    ShowMenu,
+    ShowSpeaking,
     Silence,
     Silenced,
     StopAsked,
@@ -50,6 +54,9 @@ from talkback.core import (
 from talkback.log import write_line
 from talkback.text import spoken
 from talkback.tts import Voice, synthesize
+
+if TYPE_CHECKING:
+    import pystray  # at run time only when the icon opens
 
 TICK_SECONDS = 1.0
 CF_UNICODETEXT = 13
@@ -72,6 +79,12 @@ class Player:
     stream: sd.OutputStream | None = None
 
 
+@dataclass(slots=True)
+class Tray:
+    hint: str
+    icon: "pystray.Icon | None" = None  # set while it is open
+
+
 @dataclass(frozen=True, slots=True)
 class Edges:
     actions: queue.Queue[Action]
@@ -79,6 +92,7 @@ class Edges:
     player: Player
     log_dir: Path | None  # None: the log stays in memory
     choice_path: Path
+    tray: Tray
 
 
 # Pipe, clock, key
@@ -354,5 +368,30 @@ def run_effect(effect: Effect, edges: Edges) -> None:
                 edges.actions.put(clipboard_action(effect))
             except Exception:  # noqa: BLE001 - a click must never end the process
                 edges.actions.put(Failed(None, traceback.format_exc()))
+        case OpenIcon(speaking=speaking, voice=voice, speed=speed):
+            from talkback import tray  # pystray and Pillow load only here
+
+            menu = tray.build_menu(edges.actions, edges.tray.hint, voice, speed)
+            edges.tray.icon = tray.open_tray(menu, speaking)
+        case ShowSpeaking(speaking=speaking) if edges.tray.icon is not None:
+            from talkback import tray
+
+            tray.show_speaking(edges.tray.icon, speaking)
+        case ShowMenu(voice=voice, speed=speed) if edges.tray.icon is not None:
+            from talkback import tray
+
+            menu = tray.build_menu(edges.actions, edges.tray.hint, voice, speed)
+            tray.show_menu(edges.tray.icon, menu)
+        case Notify(message=message) if edges.tray.icon is not None:
+            from talkback import tray
+
+            tray.notify(edges.tray.icon, message)
         case Exit():
             write_line(edges.log_dir, "Exit", {})
+
+
+def close_icon(holder: Tray) -> None:
+    if holder.icon is not None:
+        from talkback import tray
+
+        tray.close_tray(holder.icon)

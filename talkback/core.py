@@ -33,6 +33,8 @@ class State:
     speed: float
     saved_voice: Gender  # for every text that names none
     saved_speed: float
+    icon_due_at: float  # open the icon by then, if nothing was spoken
+    icon_open: bool
 
 
 # Actions: things that happened
@@ -187,6 +189,24 @@ class SaveChoice:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenIcon:
+    speaking: bool
+    voice: Gender
+    speed: float
+
+
+@dataclass(frozen=True, slots=True)
+class ShowSpeaking:
+    speaking: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ShowMenu:
+    voice: Gender
+    speed: float
+
+
+@dataclass(frozen=True, slots=True)
 class Exit:
     pass
 
@@ -200,6 +220,9 @@ Effect = (
     | ReadClipboard
     | Notify
     | SaveChoice
+    | OpenIcon
+    | ShowSpeaking
+    | ShowMenu
     | Exit
 )
 
@@ -265,7 +288,8 @@ def drop(state: State) -> State:
     )
 
 
-def update(state: State, action: Action) -> tuple[State, list[Effect]]:
+def step(state: State, action: Action) -> tuple[State, list[Effect]]:
+    """What the action does to the speech."""
     match action:
         case Message(parts=parts, voice=voice, speed=speed, at=at):
             fresh = replace(
@@ -282,7 +306,8 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
         case ReadAsked(at=at):
             return replace(state, active_at=at), [ReadClipboard(at)]
         case NothingCopied():
-            return state, [Notify("Copy some text first.")]
+            notice = Notify("Copy some text first.")
+            return state, [notice] if state.icon_open else []
         case ChoiceMade(voice=voice, speed=speed):
             # also the text being spoken: the choice wins over its own voice
             chosen = replace(
@@ -324,3 +349,29 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return drop(state), [Silence(None)]
         case _:
             return state, []
+
+
+def with_icon(
+    old: State, new: State, action: Action, effects: list[Effect]
+) -> tuple[State, list[Effect]]:
+    """Add what the icon has to do, after what the speech has to do."""
+    if new.icon_open:
+        if speaking(new) != speaking(old):
+            effects = [*effects, ShowSpeaking(speaking(new))]
+        saved = (new.saved_voice, new.saved_speed)
+        if saved != (old.saved_voice, old.saved_speed):
+            effects = [*effects, ShowMenu(*saved)]
+        return new, effects
+    # Its imports wait for the first audio, so that they do not delay it.
+    due = isinstance(action, SentenceStarted) or (
+        isinstance(action, Tick) and action.now > new.icon_due_at
+    )
+    if not due or Exit() in effects:
+        return new, effects
+    opened = OpenIcon(speaking(new), new.saved_voice, new.saved_speed)
+    return replace(new, icon_open=True), [*effects, opened]
+
+
+def update(state: State, action: Action) -> tuple[State, list[Effect]]:
+    new, effects = step(state, action)
+    return with_icon(state, new, action, effects)
