@@ -78,3 +78,8 @@ the text itself.
   Homograph Data.
 - Pronunciation data: `models/tiny-voca/phonemizer/LICENSE.cmudict` (Carnegie Mellon University)
   and `LICENSE.homograph-data` (Apache-2.0).
+
+## License
+
+MIT for the talkback code (see `LICENSE`). The voice model, the pronunciation code and its data keep
+their own licences, listed under Credits.
