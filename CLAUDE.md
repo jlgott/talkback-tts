@@ -22,6 +22,7 @@ aloud. Nothing leaves the machine.
 
 - No network calls at runtime. Model files live in `models/`.
 - Python only via the `uv` venv in this folder. Ask before adding a dependency.
+- `client.py` and `log.py` use the standard library only: a caller must start fast.
 - Never log the text being spoken.
 - `vendor/` is third-party code: do not edit it.
 - One change per commit.
