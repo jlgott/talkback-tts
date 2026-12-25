@@ -3,14 +3,18 @@
 import argparse
 import sys
 
-from talkback.client import quit_background, save_choice, say, stop
+from talkback.client import quit_background, save_choice, say, start_background, stop
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="talkback", description="Say text aloud, offline."
     )
-    parser.add_argument("text", nargs="?", help="read from stdin when left out")
+    parser.add_argument(
+        "text",
+        nargs="?",
+        help="read from stdin when piped; with neither, only start the icon",
+    )
     parser.add_argument("--voice", choices=("male", "female"), default="")
     parser.add_argument("--speed", type=float, help="0.5 to 2.0")
     action = parser.add_mutually_exclusive_group()
@@ -30,6 +34,9 @@ def main() -> None:
         stop()
     elif args.quit:
         quit_background()
+    elif args.text is None and sys.stdin.isatty():
+        start_background()
+        print("talkback is running. Look for the icon by the clock.")
     else:
         text = args.text
         if text is None:

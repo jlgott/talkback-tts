@@ -19,6 +19,7 @@ The voice model is in `models/tiny-voca/`. `tiny-voca.onnx` was exported from ti
 
 From the command line (`uv run talkback`, or `.venv\Scripts\talkback.exe` from any folder):
 
+    talkback                                       # start the icon, say nothing
     talkback "Hello there"
     Get-Content notes.md | talkback                # reads stdin, as UTF-8
     talkback "Hello" --voice female --speed 1.5    # speed 0.5 to 2.0
@@ -40,7 +41,8 @@ being spoken. Restart the background process after editing settings or code.
 ## The icon
 
 While the background process runs, a loudspeaker sits by the clock (Windows may put it under the
-^ arrow): grey is quiet, green is speaking. It appears with the first speech.
+^ arrow): grey is quiet, green is speaking. It appears with `talkback` alone,
+or with the first speech.
 
 To hear text from any program, copy it, then left-click the icon. Click again to stop. The
 clipboard is read only at that click and is not changed; the voice and speed are those of the
